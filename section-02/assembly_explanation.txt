@@ -1,0 +1,163 @@
+
+ 1. Register Definitions
+
+ .syntax unified
+Uses the unified ARM assembly syntax.
+
+ .thumb
+Tells the assembler to use Thumb instructions, which are supported by the Cortex-M0.
+
+ .equ RCC_BASE, 0x40021000
+Defines the base memory address of the Reset and Clock Control (RCC) peripheral.
+
+ .equ RCC_AHBENR, RCC_BASE + 0x14
+Defines the address of the register used to enable clocks for GPIO ports.
+
+ .equ GPIO_MODER, 0x00
+Defines the offset of the GPIO mode register. This register controls whether a pin is an input, output, or another mode.
+
+ .equ GPIO_ODR, 0x14
+Defines the offset of the GPIO output data register, which controls the output state of GPIO pins.
+
+ .global my_gpio_init
+ .global my_gpio_toggle
+ .global my_hal_delay
+Makes these three functions accessible from C code in main.c.
+
+ .thumb_func
+Marks the following function as a Thumb function.
+
+2. my_gpio_init
+**Purpose:** Enables the GPIOA clock and configures the selected GPIO pin as an output.
+
+push {r4-r6}
+Saves registers r4, r5, and r6 on the stack so their original values can be restored before returning.
+
+ldr r3, =RCC_AHBENR
+Loads the memory address of the RCC AHB peripheral clock enable register into r3.
+
+ldr r4, [r3]
+Reads the current value of the clock enable register into r4.
+
+movs r5, #1
+Stores the number 1 in r5.
+
+lsls r5, r5, #17
+Shifts the 1 left by 17 bits to create a mask for enabling the GPIOA clock.
+
+orrs r4, r5
+Uses bitwise OR to set bit 17 while keeping the other register bits unchanged.
+
+str r4, [r3]
+Writes the updated value back to the RCC register, enabling the GPIOA clock.
+
+lsls r3, r1, #1
+Multiplies the pin number by 2 because each GPIO pin uses two bits in the mode register.
+
+movs r4, #3
+Stores binary 11 in r4 to create a two-bit mask.
+
+lsls r4, r4, r3 
+Moves the mask to the two bits belonging to the selected pin.
+
+ldr r5, [r0, #GPIO_MODER]
+Reads the GPIO mode register into r5. Register r0 contains the GPIO port's base address.
+
+bics r5, r4
+Clears the two mode bits for the selected pin without changing the other pins.
+
+movs r6, r2
+Copies the requested GPIO mode from r2 into r6.
+
+lsls r6, r6, r3
+Shifts the requested mode into the correct bit position for the selected pin.
+
+orrs r5, r6
+Combines the requested mode with the current mode register value.
+
+str r5, [r0, #GPIO_MODER]
+Writes the updated configuration back to the GPIO mode register.
+
+pop {r4-r6}
+Restores the saved register values.
+
+bx lr
+Returns to the function that called my_gpio_init().
+
+When my_gpio_init(GPIOA_BASE, 5, 0x01) is called, PA5 is configured as a general-purpose output. PA5 controls the green LD2 LED on the NUCLEO-F030R8.
+
+## 3. my_gpio_toggle
+**Purpose:** Changes the selected GPIO pin from HIGH to LOW or LOW to HIGH.
+
+ldr r2, [r0, #GPIO_ODR]
+Reads the current GPIO output data register into r2.
+
+movs r3, #1
+Stores 1 in r3 to begin creating a bitmask.
+
+lsls r3, r3, r1
+Shifts the 1 left by the selected pin number. For PA5, this creates the mask 0x20.
+
+eors r2, r2, r3
+Performs an XOR operation between the output register and the bitmask. XOR flips the selected pin's bit while leaving the other bits unchanged.
+
+str r2, [r0, #GPIO_ODR]
+Writes the modified value back to the GPIO output data register.
+
+bx lr
+Returns to main.c.
+
+Every time my_gpio_toggle(GPIOA_BASE, 5) runs, the LED changes state. If it was ON, it turns OFF. If it was OFF, it turns ON.
+
+## 4. my_hal_delay
+**Purpose:** Creates a software delay by repeatedly counting down.
+
+cmp r0, #0
+Compares the requested delay value against zero.
+
+beq delay_done
+If the delay is zero, jumps to the end of the function without entering the loop.
+
+ms:
+A label marking the beginning of the outer delay loop.
+
+ldr r1, =12000
+Loads 12000 into r1. This is the number of iterations used for each outer-loop cycle.
+
+cnt:
+A label marking the beginning of the inner countdown loop.
+
+subs r1, r1, #1
+Subtracts 1 from r1 and updates the processor's condition flags.
+
+bne cnt
+Branches back to cnt while r1 is not zero, repeating the countdown.
+
+subs r0, r0, #1
+Decreases the remaining delay count by 1 after the inner loop finishes.
+
+bne ms
+Repeats the outer loop until the requested delay count reaches zero.
+
+delay_done:
+A label marking the end of the delay function.
+
+bx lr
+Returns to main.c.
+
+
+## 5. How the Functions Work Together
+
+The main.c program calls the assembly functions in this order:
+
+c
+my_gpio_init(GPIOA_BASE, 5, 0x01);
+
+while (1) {
+    my_gpio_toggle(GPIOA_BASE, 5);
+    my_hal_delay(100);
+}
+First, my_gpio_init() enables the GPIOA clock and configures PA5 as an output.
+Next, the infinite loop repeatedly calls my_gpio_toggle() to change the LED's state.
+After each toggle, my_hal_delay(100) creates a pause before the LED changes state again.
+This process repeats continuously, causing the green LED to blink.

@@ -1,0 +1,20 @@
+flag{arm_nm_gdb_master}
+
+nm s-exercises/exercise4/vault.elf | grep -Ei 'flag|win|vault'
+   Listed and filtered symbols to find secret_flag and win.
+
+2. objdump -d s-exercises/exercise4/vault.elf | grep -A 35 '<win>:'
+   Disassembled the win function to see how it accesses secret_flag.
+
+3. gdb s-exercises/exercise4/vault.elf
+   Opened the executable in GDB.
+
+4. x/s 0x140009000
+   Examined secret_flag as a string, but it appeared empty.
+
+5. x/32bx 0x140009000
+   Examined 32 bytes of memory and found a pointer stored in little-endian format.
+
+6. x/s 0x14000a000
+   Followed the pointer and revealed flag{arm_nm_gdb_master}.
+ Copy all
